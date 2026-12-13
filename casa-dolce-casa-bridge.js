@@ -163,11 +163,14 @@ async function restoreFamilyPhotos(){
   const cache=await caches.open(PHOTO_CACHE);
   for(const item of db.items){
    if(!item.photo||!item.photo.startsWith('https://'))continue;
+   const originalUrl = item.photo;
    const hit=await cache.match('offline-photo-'+item.id);
    if(!hit)continue;
    const blob=await hit.blob();
    const reader=new FileReader();
    const data=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
+   if (item.photo !== originalUrl || pendingEdits.has(item.id) || pendingPhotos.has(item.id)) continue;
+   if (typeof dlmOfflinePhotos !== 'undefined') dlmOfflinePhotos.set(item, {url: originalUrl, data});
    item.photo=data;
   }
   renderItems();
@@ -665,7 +668,8 @@ async function load(){
  const pending=db.items.filter(i=>(pendingCreates.has(i.id)&&!seenIds.has(i.id))||pendingPhotos.has(i.id)||pendingEdits.has(i.id));
  db.items=[...objects.filter(i=>!pendingPhotos.has(i.id)&&!pendingEdits.has(i.id)).map(i=>({id:i.id,kind:i.kind,name:i.title,author:i.author||'',barcode:i.kind==='book'?(i.isbn||''):(i.barcode||''),desc:dlmReadCloudDescription(i.description).desc,category:dlmReadCloudDescription(i.description).category,photo:i.image_url||'',place:i.location_id||'',value:i.estimated_value??'',created:Date.parse(i.created_at)||Date.now(),createdBy:i.created_by||null,createdByName:familyNicknames.get(i.created_by)||null,updatedBy:i.updated_by||null,updatedByName:familyNicknames.get(i.updated_by)||null})),...pending];
  db.places=[...places.map(p=>{const local=db.places.find(x=>x.id===p.id);return {id:p.id,name:p.name,parentId:p.parent_id||null,...(local?.photo?{photo:local.photo}:{})}}),...db.places.filter(p=>!places.some(c=>c.id===p.id))];
- localStorage.setItem('dlm-casa-dolce-casa-v1',JSON.stringify(db));
+ if (typeof dlmWriteArchive === 'function') dlmWriteArchive();
+ else localStorage.setItem('dlm-casa-dolce-casa-v1',JSON.stringify(db));
  renderStats();renderPlaces();renderItems();
  for(const item of db.items)if(item.photo&&item.photo.startsWith('https://'))void cacheFamilyPhoto(item.id,item.photo);
  void restoreFamilyPhotos();
