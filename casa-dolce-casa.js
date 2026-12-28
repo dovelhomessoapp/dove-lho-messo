@@ -172,7 +172,27 @@ let h=roots.map((p,index)=>renderNode(p,0,visited,index)).join('');
 h+=db.places.filter(p=>!visited.has(p.id)).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),'it',{sensitivity:'base'})).map((p,index)=>renderNode(p,0,visited,index+roots.length)).join('');
 $('#placeList').innerHTML=h||'<div class="empty">📍 Crea la tua prima posizione!</div>';
  const manage=document.getElementById('dlmPlaceManageList');
- if(manage)manage.innerHTML=ordered.map(({p})=>'<div class="dlm-place-manage-row"><span class="dlm-place-manage-photo">'+(p.photo?'<img src="'+safe(p.photo)+'" alt="">':dlmPlaceIconHtml(p.name,p.parentId))+'</span><strong>'+safe(p.name)+'</strong><div class="dlm-place-manage-buttons"><button type="button" class="secondary" onclick="choosePlacePhoto(\''+p.id+'\')">📷 '+(p.photo?'Cambia foto':'Aggiungi foto')+'</button><button type="button" class="secondary" onclick="editPlace(\''+p.id+'\')">✏️ Modifica</button><button type="button" class="secondary" onclick="printQR(\''+p.id+'\')">🖨️ QR</button><button type="button" class="secondary" onclick="deletePlace(\''+p.id+'\')">Elimina</button></div></div>').join('')||'<p class="hint">Non hai ancora creato posizioni.</p>';
+ if(manage){
+ const opened=new Set(Array.from(manage.querySelectorAll('details[data-manage-id][open]'),el=>el.dataset.manageId));
+ const roots=[],stack=[];
+ for(const {p,depth} of ordered){
+   const node={p,children:[]};
+   (depth?stack[depth-1].children:roots).push(node);
+   stack[depth]=node;
+ }
+ const collator=new Intl.Collator('it',{numeric:true,sensitivity:'base'});
+ function branches(nodes,path=[]){
+   return nodes.sort((a,b)=>collator.compare(a.p.name,b.p.name)).map(({p,children})=>{
+     const photo=p.photo?'<img loading="lazy" src="'+safe(p.photo)+'" alt="">':dlmPlaceIconHtml(p.name,p.parentId);
+     const trail=path.length?'<small>'+safe(path.join(' › '))+'</small>':'';
+     const actions='<div class="dlm-place-manage-buttons"><button type="button" class="secondary" onclick="choosePlacePhoto(this.closest(\'[data-manage-id]\').dataset.manageId)">📷 '+(p.photo?'Cambia foto':'Aggiungi foto')+'</button><button type="button" class="secondary" onclick="editPlace(this.closest(\'[data-manage-id]\').dataset.manageId)">✏️ Modifica</button><button type="button" class="secondary" onclick="printQR(this.closest(\'[data-manage-id]\').dataset.manageId)">🖨️ QR</button><button type="button" class="secondary" onclick="deletePlace(this.closest(\'[data-manage-id]\').dataset.manageId)">Elimina</button></div>';
+     return '<details data-manage-id="'+safe(String(p.id))+'"'+(opened.has(String(p.id))?' open':'')+'>'+
+       '<summary class="dlm-place-manage-row"><span class="dlm-place-manage-photo">'+photo+'</span><span>'+trail+'<strong>'+safe(p.name)+'</strong></span></summary>'+
+       actions+branches(children,path.concat(p.name))+'</details>';
+   }).join('');
+ }
+ manage.innerHTML=branches(roots)||'<p class="hint">Non hai ancora creato posizioni.</p>';
+ }
 
 $('#itemPlace').innerHTML='<option value="">Da assegnare</option>'+ordered.map(({p,depth})=>`<option value="${p.id}">${safe('— '.repeat(Math.min(depth,5))+p.name)}</option>`).join('');if(previousItemPlace&&db.places.some(p=>p.id===previousItemPlace))$('#itemPlace').value=previousItemPlace;dlmItemPlaceRefresh();const parent=$('#placeParent');if(parent){parent.innerHTML='<option value="">Nessuna — posizione principale</option>'+ordered.map(({p,depth})=>`<option value="${p.id}">${safe('— '.repeat(Math.min(depth,5))+p.name)}</option>`).join('');if(previousParent&&db.places.some(p=>p.id===previousParent))parent.value=previousParent;}}window.searchPlaces();window.editPlace=async id=>{
  const place=db.places.find(p=>p.id===id);if(!place)return;
